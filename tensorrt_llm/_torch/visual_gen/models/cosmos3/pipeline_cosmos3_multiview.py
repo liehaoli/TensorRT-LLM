@@ -886,6 +886,7 @@ class Cosmos3MultiviewPipeline(BasePipeline):
                 raise RuntimeError(f"camera {view.camera_key!r} {field}: {exc}") from exc
 
         controls, targets = [], []
+        gray_target = None
         for view in request.views:
             if view.control is not None:
                 control = load(view, "control", num_frames)
@@ -894,8 +895,12 @@ class Cosmos3MultiviewPipeline(BasePipeline):
                 condition = load(view, "vision", request.num_vision_frames)
                 targets.append(pad_view_frames(condition, num_frames))
             else:
-                gray = (3, num_frames, request.height, request.width)
-                targets.append(torch.full(gray, 128, dtype=torch.uint8))
+                # Normalization creates a float copy, so cameras can share the uint8 canvas.
+                if gray_target is None:
+                    shape = (3, 1, request.height, request.width)
+                    gray = torch.full(shape, 128, dtype=torch.uint8)
+                    gray_target = pad_view_frames(gray, num_frames)
+                targets.append(gray_target)
         return controls, targets
 
     def _latent_scale(self) -> Tuple[torch.Tensor, torch.Tensor]:

@@ -809,6 +809,9 @@ def pad_view_frames(frames_cthw: torch.Tensor, num_frames: int) -> torch.Tensor:
         )
     kept = frames_cthw[:, :num_frames]
     if kept.shape[1] < num_frames:
+        if kept.shape[1] == 1:
+            # Image conditioning repeats one read-only frame for the whole video.
+            return kept.expand(-1, num_frames, -1, -1)
         tail = kept[:, -1:].expand(-1, num_frames - kept.shape[1], -1, -1)
         kept = torch.cat([kept, tail], dim=1)
     return kept.contiguous()
@@ -839,7 +842,12 @@ def load_view_media(
 
 def normalize_levels(levels_cthw: torch.Tensor, device: torch.device) -> torch.Tensor:
     """uint8 ``[3, T, H, W]`` levels -> float32 ``[1, 3, T, H, W]`` in ``[-1, 1]``."""
-    video = levels_cthw.to(device=device).to(dtype=torch.float32)
+    if levels_cthw.stride(1) == 0:
+        # Transfer just the source frame, then materialize its repetitions in float on the device.
+        levels = levels_cthw[:, :1].to(device=device).expand_as(levels_cthw)
+    else:
+        levels = levels_cthw.to(device=device)
+    video = levels.to(dtype=torch.float32)
     video.div_(127.5).sub_(1.0)
     return video.unsqueeze(0)
 

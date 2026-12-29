@@ -1331,6 +1331,7 @@ class TestViewPixelsMatchReference:
         expected_control = _reference_pad(_reference_view_pixels(control[:F], H, W), F, H, W)
         # image2video target: only the vision input's first frame, repeated over every frame.
         expected_target = _reference_pad(_reference_view_pixels(vision[:1], H, W), F, H, W)
+        assert got_target.untyped_storage().nbytes() == 3 * H * W
         assert torch.equal(got_control, expected_control)
         assert torch.equal(got_target, expected_target)
         assert not torch.equal(got_target[:, 0], _reference_view_pixels(vision[1:2], H, W)[:, 0])
@@ -1345,6 +1346,13 @@ class TestViewPixelsMatchReference:
     def test_text2video_target_is_the_reference_gray_canvas(self):
         _, (got_target,) = self._media(self._distinct_frames(F), None, model_mode="text2video")
         assert torch.equal(got_target, _reference_pad(None, F, H, W))
+
+    def test_text2video_cameras_share_one_gray_canvas(self):
+        request = _no_control_request("text2video")
+        _, targets = _stub_pipeline().prepare_view_media(request)
+        assert len(targets) == len(request.views) == 3
+        assert len({target.data_ptr() for target in targets}) == 1
+        assert targets[0].untyped_storage().nbytes() == 3 * request.height * request.width
 
 
 # ---------------------------------------------------------------------------
